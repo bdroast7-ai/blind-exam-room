@@ -146,12 +146,12 @@ function Seg<T extends string | number>({
 
 export default function Lobby() {
   const router = useRouter();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => typeof window !== "undefined" ? localStorage.getItem("wme:lastName") ?? "" : "");
   const [code, setCode] = useState("");
   const [joinErr, setJoinErr] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
 
-  const [hostName, setHostName] = useState("");
+  const [hostName, setHostName] = useState(() => typeof window !== "undefined" ? localStorage.getItem("wme:lastName") ?? "" : "");
   const [title, setTitle] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [count, setCount] = useState<20 | 25>(20);
@@ -162,14 +162,6 @@ export default function Lobby() {
   const [compressing, setCompressing] = useState(false);
   const [drag, setDrag] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const n = localStorage.getItem("wme:lastName");
-    if (n) {
-      setName(n);
-      setHostName(n);
-    }
-  }, []);
 
   async function compressImage(file: File): Promise<File> {
     if (!file.type.startsWith("image/")) return file;

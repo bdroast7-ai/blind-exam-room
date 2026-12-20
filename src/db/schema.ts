@@ -53,3 +53,10 @@ export const players = pgTable(
   },
   (t) => [uniqueIndex("players_exam_name_idx").on(t.examId, t.name)],
 );
+
+
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull().defaultNow(),
+  hits: integer("hits").notNull().default(0),
+});

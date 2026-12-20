@@ -1,6 +1,7 @@
 import { db } from "@/db";
+import { randomInt } from "node:crypto";
 import { exams, players, questions } from "@/db/schema";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type {
   ExamResults,
   ExamState,
@@ -100,15 +101,16 @@ export async function buildState(exam: ExamRow, token: string | null): Promise<E
     questionCount: exam.questionCount,
     durationMin: exam.durationMin,
     negativeMark: exam.negativeMark,
-    hostName: exam.hostName,
+    // Room codes are shareable identifiers, not authentication. Hide identities until a valid session token is supplied.
+    hostName: me ? exam.hostName : null,
     startedAt: exam.startedAt?.toISOString() ?? null,
     endsAt: exam.endsAt?.toISOString() ?? null,
     serverNow: new Date().toISOString(),
-    players: ps.map((p) => ({
-      id: p.id,
-      name: p.name,
+    players: ps.map((p, index) => ({
+      id: me ? p.id : index + 1,
+      name: me ? p.name : `Player ${index + 1}`,
       submitted: !!p.submittedAt,
-      answeredCount: Object.keys(p.answers ?? {}).length,
+      answeredCount: me ? Object.keys(p.answers ?? {}).length : 0,
     })),
     questions: qs,
     me: me
@@ -173,38 +175,6 @@ function gradePlayer(qs: QLite[], answers: Record<string, number>, neg: number) 
   return { correct, wrong, skipped, score, subjects, topics, weakSubjects };
 }
 
-/** Combined subject accuracy across this player's last 3 finished exams (matched by name). */
-async function historyFor(name: string) {
-  const rows = await db
-    .select({ examId: exams.id, answers: players.answers, endsAt: exams.endsAt })
-    .from(players)
-    .innerJoin(exams, eq(players.examId, exams.id))
-    .where(and(eq(exams.status, "finished"), sql`lower(trim(${players.name})) = lower(trim(${name}))`))
-    .orderBy(desc(exams.endsAt))
-    .limit(3);
-  if (!rows.length) return { exams: 0, subjects: [] };
-  const qs = await db
-    .select({ id: questions.id, examId: questions.examId, subject: questions.subject, correctIndex: questions.correctIndex })
-    .from(questions)
-    .where(inArray(questions.examId, rows.map((r) => r.examId)));
-  const agg = new Map<string, { c: number; t: number }>();
-  for (const r of rows) {
-    for (const q of qs.filter((x) => x.examId === r.examId)) {
-      const a = agg.get(q.subject) ?? { c: 0, t: 0 };
-      a.t++;
-      if ((r.answers ?? {})[String(q.id)] === q.correctIndex) a.c++;
-      agg.set(q.subject, a);
-    }
-  }
-  return {
-    exams: rows.length,
-    subjects: [...agg.entries()].map(([subject, v]) => {
-      const accuracy = v.t ? Math.round((v.c / v.t) * 100) : 0;
-      return { subject, accuracy, total: v.t, flagged: accuracy < 50 };
-    }),
-  };
-}
-
 export async function buildResults(exam: ExamRow): Promise<ExamResults> {
   const qs = await db
     .select()
@@ -220,7 +190,8 @@ export async function buildResults(exam: ExamRow): Promise<ExamResults> {
   const graded = await Promise.all(
     ps.map(async (p) => {
       const g = gradePlayer(qs, p.answers ?? {}, exam.negativeMark);
-      const history = await historyFor(p.name);
+      // Display names are not durable identities; do not merge histories across exams.
+      const history = { exams: 0, subjects: [] };
       return { id: p.id, name: p.name, answers: p.answers ?? {}, ...g, history, rank: 0 };
     }),
   );
@@ -255,7 +226,7 @@ export async function buildResults(exam: ExamRow): Promise<ExamResults> {
 
 export async function generateCode(): Promise<string> {
   for (let i = 0; i < 20; i++) {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = String(randomInt(100000, 1_000_000));
     const existing = await getExamByCode(code);
     if (!existing) return code;
   }

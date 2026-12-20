@@ -4,6 +4,7 @@ import { demoQuestions } from "@/lib/demoBank";
 import { generateCode, newToken, normalizePlayerName } from "@/lib/exam";
 import { generateWithOpenRouter, type UploadedFile } from "@/lib/gemini";
 import type { GeneratedQuestion } from "@/lib/types";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 180;
@@ -11,6 +12,13 @@ export const maxDuration = 180;
 const MAX_BYTES = 3 * 1024 * 1024;
 
 export async function POST(req: Request) {
+  const declaredLength = Number(req.headers.get("content-length") ?? 0);
+  if (declaredLength > MAX_BYTES + 128 * 1024) {
+    return Response.json({ error: "Upload too large. The total request limit is 3 MB." }, { status: 413 });
+  }
+  const rate = await checkRateLimit(req, "create-exam", 3, 10 * 60_000);
+  if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
+
   let form: FormData;
   try {
     form = await req.formData();
@@ -33,12 +41,24 @@ export async function POST(req: Request) {
 
   const files: UploadedFile[] = [];
   let total = 0;
-  for (const entry of form.getAll("files")) {
+  const entries = form.getAll("files").filter((entry) => typeof entry !== "string");
+  if (entries.length > 5) return Response.json({ error: "Upload no more than 5 files at once." }, { status: 400 });
+  for (const entry of entries) {
     if (typeof entry === "string") continue;
     const f = entry as File;
     const mimeType = f.type || "application/octet-stream";
-    if (!(mimeType === "application/pdf" || mimeType.startsWith("image/"))) continue;
+    if (!(mimeType === "application/pdf" || ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mimeType))) {
+      return Response.json({ error: "Only PDF, JPEG, PNG, WEBP, and GIF files are accepted." }, { status: 415 });
+    }
     const buf = Buffer.from(await f.arrayBuffer());
+    const isPdf = mimeType === "application/pdf" && buf.subarray(0, 5).toString("ascii") === "%PDF-";
+    const isJpeg = mimeType === "image/jpeg" && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    const isPng = mimeType === "image/png" && buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    const isGif = mimeType === "image/gif" && buf.subarray(0, 3).toString("ascii") === "GIF";
+    const isWebp = mimeType === "image/webp" && buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP";
+    if (!(isPdf || isJpeg || isPng || isGif || isWebp)) {
+      return Response.json({ error: `The file "${f.name}" does not match its declared file type.` }, { status: 415 });
+    }
     total += buf.length;
     files.push({ mimeType, base64: buf.toString("base64"), name: f.name });
   }
@@ -61,13 +81,14 @@ export async function POST(req: Request) {
       if (qs.length === 0) throw new Error("OpenRouter returned no usable questions");
       if (qs.length < questionCount) warning = `OpenRouter produced ${qs.length} valid questions from your pages.`;
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      warning =
-        msg === "NO_OPENROUTER_KEY"
-          ? "OPENROUTER_API_KEY is not configured on the server — using the built-in demo question bank."
-          : `OpenRouter failed (${msg.slice(0, 160)}) — using the built-in demo question bank.`;
-      qs = demoQuestions(questionCount);
-      source = "demo";
+      console.error("AI question generation failed", e);
+      const missingKey = e instanceof Error && e.message === "NO_OPENROUTER_KEY";
+      return Response.json(
+        { error: missingKey
+          ? "AI question generation is not configured. Add the OpenRouter API key or choose the sample-question mode."
+          : "AI question generation is temporarily unavailable. Please retry later or choose the sample-question mode." },
+        { status: 503 },
+      );
     }
   }
 

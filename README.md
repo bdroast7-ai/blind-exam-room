@@ -43,6 +43,8 @@ Blind Exam Room turns study notes into private multiple-choice exams that friend
    npx drizzle-kit push
    ```
 
+   The shared rate-limit table is created automatically on the first API request. You can also pre-create it by applying `drizzle/0001_rate_limits.sql` to PostgreSQL. This table is used by the API rate limiter across serverless instances.
+
 4. Start the development server:
 
    ```bash
@@ -71,3 +73,8 @@ The `GET /api/health` endpoint runs a simple database connectivity check. It ret
 - AI question generation requires a valid OpenRouter API key and a model that supports the request's PDF/image inputs.
 - The selected model can be changed with `OPENROUTER_MODEL`.
 - Use a separate development database rather than a production database when experimenting with schema changes.
+- AI generation failures now return an error instead of silently substituting sample questions. Sample questions are used only when the host explicitly selects sample mode.
+- OpenRouter model failover uses free models by default (`google/gemma-4-26b-a4b-it:free`, then `openrouter/free`). Override the ordered fallback list with `OPENROUTER_FALLBACK_MODELS` (comma-separated model IDs); only use paid model IDs if you intentionally accept their cost.
+- Existing participant sessions must use their original token. A display name alone can no longer recover another participant session.
+- The API uses PostgreSQL-backed rate limits shared across serverless instances; the table is initialized automatically if it does not yet exist.
+- Public name-based profile pages are temporarily disabled because display names are not a secure identity. Cross-exam history will return after account-bound identity is implemented.
