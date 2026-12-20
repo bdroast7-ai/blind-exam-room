@@ -4,6 +4,7 @@ import { demoQuestions } from "@/lib/demoBank";
 import { generateCode, newToken, normalizePlayerName } from "@/lib/exam";
 import { generateWithOpenRouter, type UploadedFile } from "@/lib/gemini";
 import type { GeneratedQuestion } from "@/lib/types";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 180;
@@ -11,6 +12,9 @@ export const maxDuration = 180;
 const MAX_BYTES = 3 * 1024 * 1024;
 
 export async function POST(req: Request) {
+  const rate = await checkRateLimit(req, "create-exam", 3, 10 * 60_000);
+  if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
+
   let form: FormData;
   try {
     form = await req.formData();
