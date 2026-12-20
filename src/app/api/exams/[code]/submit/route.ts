@@ -12,9 +12,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
   const me = await getPlayerByToken(exam.id, req.headers.get("x-player-token"));
   if (!me) return Response.json({ error: "Not a participant" }, { status: 403 });
   if (exam.status !== "running") return Response.json({ ok: true });
-  if (!me.submittedAt) {
-    await db.update(players).set({ submittedAt: new Date() }).where(eq(players.id, me.id));
-  }
+  await db.transaction(async (tx) => {
+    await tx.select({ id: players.id }).from(players).where(eq(players.id, me.id)).for("update");
+    const [fresh] = await tx.select({ submittedAt: players.submittedAt }).from(players).where(eq(players.id, me.id)).limit(1);
+    if (fresh && !fresh.submittedAt) {
+      await tx.update(players).set({ submittedAt: new Date() }).where(eq(players.id, me.id));
+    }
+  });
   const synced = await syncStatus(exam);
   return Response.json({ ok: true, status: synced.status });
 }
