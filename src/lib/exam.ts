@@ -101,15 +101,16 @@ export async function buildState(exam: ExamRow, token: string | null): Promise<E
     questionCount: exam.questionCount,
     durationMin: exam.durationMin,
     negativeMark: exam.negativeMark,
-    hostName: exam.hostName,
+    // Room codes are shareable identifiers, not authentication. Hide identities until a valid session token is supplied.
+    hostName: me ? exam.hostName : null,
     startedAt: exam.startedAt?.toISOString() ?? null,
     endsAt: exam.endsAt?.toISOString() ?? null,
     serverNow: new Date().toISOString(),
-    players: ps.map((p) => ({
-      id: p.id,
-      name: p.name,
+    players: ps.map((p, index) => ({
+      id: me ? p.id : index + 1,
+      name: me ? p.name : `Player ${index + 1}`,
       submitted: !!p.submittedAt,
-      answeredCount: Object.keys(p.answers ?? {}).length,
+      answeredCount: me ? Object.keys(p.answers ?? {}).length : 0,
     })),
     questions: qs,
     me: me
