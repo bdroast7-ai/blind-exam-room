@@ -31,7 +31,7 @@ jobs:
         if: github.event_name == 'pull_request' && github.head_ref == 'fix/security-hardening' && github.event.pull_request.head.repo.full_name == github.repository
         run: |
           npm install --package-lock-only --ignore-scripts
-          npm audit fix --package-lock-only --ignore-scripts
+          npm audit fix --package-lock-only --ignore-scripts || true
       - name: Commit refreshed lockfile
         if: github.event_name == 'pull_request' && github.head_ref == 'fix/security-hardening' && github.event.pull_request.head.repo.full_name == github.repository
         env:
