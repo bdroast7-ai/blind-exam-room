@@ -181,7 +181,11 @@ export async function generateWithOpenRouter(
   }
 
   const data = await res.json();
-  const messageContent = data?.choices?.[0]?.message?.content;
+  const choice = data?.choices?.[0];
+  if (choice?.finish_reason === "length") {
+    throw new Error("OpenRouter response was truncated by the output-token limit");
+  }
+  const messageContent = choice?.message?.content;
   const text = typeof messageContent === "string"
     ? messageContent
     : Array.isArray(messageContent)
