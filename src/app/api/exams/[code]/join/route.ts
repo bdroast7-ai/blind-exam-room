@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { players } from "@/db/schema";
+import { exams, players } from "@/db/schema";
 import { getExamByCode, newToken, normalizePlayerName } from "@/lib/exam";
 import { and, eq, sql } from "drizzle-orm";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
@@ -35,13 +35,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     );
   }
 
-  if (exam.status !== "lobby") {
-    return Response.json({ error: "This exam has already started — late entry is closed." }, { status: 409 });
-  }
-
   const token = newToken();
   try {
-    await db.insert(players).values({ examId: exam.id, name, token });
+    const outcome = await db.transaction(async (tx) => {
+      // Serialize joining against the host starting the exam. A request that
+      // waited for the start transaction must re-check the locked status.
+      const [lockedExam] = await tx
+        .select({ status: exams.status })
+        .from(exams)
+        .where(eq(exams.id, exam.id))
+        .for("update");
+      if (!lockedExam || lockedExam.status !== "lobby") return "closed" as const;
+      await tx.insert(players).values({ examId: exam.id, name, token });
+      return "joined" as const;
+    });
+    if (outcome === "closed") {
+      return Response.json({ error: "This exam has already started — late entry is closed." }, { status: 409 });
+    }
   } catch (error) {
     const [race] = await db
       .select()
