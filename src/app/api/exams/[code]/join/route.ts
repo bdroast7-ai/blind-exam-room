@@ -2,11 +2,14 @@ import { db } from "@/db";
 import { players } from "@/db/schema";
 import { getExamByCode, newToken, normalizePlayerName } from "@/lib/exam";
 import { and, eq, sql } from "drizzle-orm";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+  const rate = await checkRateLimit(req, "join-exam", 10, 10 * 60_000);
+  if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
   const body = (await req.json().catch(() => ({}))) as { name?: string };
   const name = normalizePlayerName(String(body.name ?? ""));
   const suppliedToken = req.headers.get("x-player-token");
