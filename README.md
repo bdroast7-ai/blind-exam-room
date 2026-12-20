@@ -43,6 +43,8 @@ Blind Exam Room turns study notes into private multiple-choice exams that friend
    npx drizzle-kit push
    ```
 
+   The security update also requires the shared rate-limit table. Apply `drizzle/0001_rate_limits.sql` to the same PostgreSQL database before deploying the updated application. This table is used by the API rate limiter across serverless instances.
+
 4. Start the development server:
 
    ```bash
@@ -71,3 +73,6 @@ The `GET /api/health` endpoint runs a simple database connectivity check. It ret
 - AI question generation requires a valid OpenRouter API key and a model that supports the request's PDF/image inputs.
 - The selected model can be changed with `OPENROUTER_MODEL`.
 - Use a separate development database rather than a production database when experimenting with schema changes.
+- AI generation failures now return an error instead of silently substituting sample questions. Sample questions are used only when the host explicitly selects sample mode.
+- Existing participant sessions must use their original token. A display name alone can no longer recover another participant session.
+- The API uses PostgreSQL-backed rate limits. Apply the SQL migration before deploying the code that imports the rate limiter.
