@@ -260,9 +260,7 @@ function DiagRow({ p, subjects, total }: { p: PlayerResult; subjects: string[]; 
   return (
     <tr className="align-top">
       <td className="px-4 py-3 font-semibold">
-        <Link href={`/profile/${encodeURIComponent(p.name)}`} className="hover:text-indigo-600 hover:underline">
-          {p.name}
-        </Link>
+{p.name}
       </td>
       <td className="px-4 py-3 tabular-nums">
         {p.score} / {total}
