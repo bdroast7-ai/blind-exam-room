@@ -10,7 +10,7 @@ type Filter = "all" | "wrong" | "skipped" | "correct" | `subj:${string}`;
 
 const medals = ["🥇", "🥈", "🥉"];
 
-export default function Results({ code, meName }: { code: string; meName: string | null }) {
+export default function Results({ code, meName, token }: { code: string; meName: string | null; token: string | null }) {
   const [data, setData] = useState<ExamResults | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [viewer, setViewer] = useState<number | null>(null);
@@ -18,7 +18,11 @@ export default function Results({ code, meName }: { code: string; meName: string
   const [showFriends, setShowFriends] = useState(true);
 
   useEffect(() => {
-    fetch(`/api/exams/${code}/results`, { cache: "no-store" })
+    if (!token) {
+      setErr("Your participant session is unavailable. Reopen this exam on the device where you joined.");
+      return;
+    }
+    fetch(`/api/exams/${code}/results`, { headers: { "x-player-token": token }, cache: "no-store" })
       .then(async (r) => {
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || "Failed");
@@ -28,7 +32,7 @@ export default function Results({ code, meName }: { code: string; meName: string
         setViewer(me?.id ?? res.players[0]?.id ?? null);
       })
       .catch((e) => setErr(e instanceof Error ? e.message : "Failed"));
-  }, [code, meName]);
+  }, [code, meName, token]);
 
   const viewerP = data?.players.find((p) => p.id === viewer) ?? null;
 
