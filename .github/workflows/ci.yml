@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -27,15 +27,16 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install dependencies
-        run: npm ci
       - name: Refresh lockfile and apply safe dependency fixes
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/security-hardening' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm audit fix --package-lock-only --ignore-scripts
+      - name: Commit refreshed lockfile
         if: github.event_name == 'pull_request' && github.head_ref == 'fix/security-hardening' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          npm install --package-lock-only --ignore-scripts
-          npm audit fix --package-lock-only --ignore-scripts
           if git diff --quiet -- package-lock.json; then
             echo "Lockfile is already current."
             exit 0
@@ -46,6 +47,8 @@ jobs:
           git commit -m "chore: update patched dependency lockfile"
           AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git -c http.extraheader="AUTHORIZATION: basic $AUTH" push origin "HEAD:$GITHUB_HEAD_REF"
+      - name: Install dependencies
+        run: npm ci
       - name: Dependency audit report
         run: |
           npm audit --json > npm-audit.json || true
