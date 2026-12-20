@@ -9,6 +9,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
   const { code } = await params;
   const body = (await req.json().catch(() => ({}))) as { name?: string };
   const name = normalizePlayerName(String(body.name ?? ""));
+  const suppliedToken = req.headers.get("x-player-token");
   if (!name) return Response.json({ error: "Enter your name" }, { status: 400 });
   const exam = await getExamByCode(code);
   if (!exam) return Response.json({ error: "No exam with that code" }, { status: 404 });
@@ -19,7 +20,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     .from(players)
     .where(and(eq(players.examId, exam.id), sql`lower(trim(${players.name})) = lower(${name})`))
     .limit(1);
-  if (existing) return Response.json({ token: existing.token, name: existing.name });
+  if (existing) {
+    // A display name is not proof of identity. Only the original high-entropy
+    // session token may resume an existing participant session.
+    if (suppliedToken && suppliedToken === existing.token) {
+      return Response.json({ token: existing.token, name: existing.name });
+    }
+    return Response.json(
+      { error: "That name is already in this room. Re-enter from the original device/session; names cannot recover a session." },
+      { status: 409 },
+    );
+  }
 
   if (exam.status !== "lobby") {
     return Response.json({ error: "This exam has already started — late entry is closed." }, { status: 409 });
@@ -34,7 +45,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
       .from(players)
       .where(and(eq(players.examId, exam.id), sql`lower(trim(${players.name})) = lower(${name})`))
       .limit(1);
-    if (race) return Response.json({ token: race.token, name: race.name });
+    if (race && suppliedToken && suppliedToken === race.token) {
+      return Response.json({ token: race.token, name: race.name });
+    }
+    if (race) return Response.json({ error: "That name was just claimed. Choose another name." }, { status: 409 });
     throw error;
   }
 
