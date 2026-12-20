@@ -1,11 +1,7 @@
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
 
-/**
- * Shared, database-backed limiter for serverless deployments.
- * The table is created lazily so a fresh deployment does not require a
- * separate schema-push step before the first request.
- */
 let tableReady: Promise<void> | null = null;
 
 async function ensureRateLimitTable() {
@@ -23,6 +19,7 @@ async function ensureRateLimitTable() {
   }
   await tableReady;
 }
+
 export async function checkRateLimit(
   request: Request,
   scope: string,
@@ -30,9 +27,12 @@ export async function checkRateLimit(
   windowMs: number,
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
   await ensureRateLimitTable();
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = request.headers.get("x-real-ip") ?? forwarded ?? "unknown";
-  const key = `${scope}:${ip.slice(0, 80)}`;
+
+  // Vercel overwrites x-real-ip at its edge. Do not trust client-supplied
+  // x-forwarded-for values, which can be changed to evade a per-IP limit.
+  const ip = request.headers.get("x-real-ip")?.trim() || "unknown";
+  const ipHash = createHash("sha256").update(ip).digest("hex");
+  const key = `${scope}:${ipHash}`;
 
   const result = await db.execute(sql`
     INSERT INTO rate_limits (key, window_started_at, hits)
@@ -55,7 +55,6 @@ export async function checkRateLimit(
   const retryAfterSeconds = Math.max(1, Math.ceil((started + windowMs - Date.now()) / 1000));
 
   if (hits === 1) {
-    // Opportunistic bounded cleanup; expired keys do not accumulate forever.
     await db.execute(sql`DELETE FROM rate_limits WHERE window_started_at < now() - interval '24 hours'`);
   }
 
