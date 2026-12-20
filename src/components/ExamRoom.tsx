@@ -96,7 +96,12 @@ export default function ExamRoom({ code }: { code: string }) {
     const canStart = isHost || canStartByGroup;
     if (!canStart) return;
     if (!isHost && canStartByGroup && !confirm("All 4 players are in the room. Start the exam for everyone?")) return;
-    await fetch(`/api/exams/${code}/start`, { method: "POST", headers: authHeaders() });
+    const r = await fetch(`/api/exams/${code}/start`, { method: "POST", headers: authHeaders() });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      window.alert(d.error || "Could not start the exam. Please try again.");
+      return;
+    }
     refresh();
   }
 
@@ -104,7 +109,12 @@ export default function ExamRoom({ code }: { code: string }) {
     const total = state?.questions?.length ?? 0;
     const left = total - Object.keys(answers).length;
     if (!confirm(left > 0 ? `${left} question(s) unanswered. Submit anyway?` : "Submit your paper?")) return;
-    await fetch(`/api/exams/${code}/submit`, { method: "POST", headers: authHeaders() });
+    const r = await fetch(`/api/exams/${code}/submit`, { method: "POST", headers: authHeaders() });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      window.alert(d.error || "Could not submit your paper. Please try again.");
+      return;
+    }
     refresh();
   }
 
