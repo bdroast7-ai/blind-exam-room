@@ -2,11 +2,14 @@ import { db } from "@/db";
 import { exams, players, questions } from "@/db/schema";
 import { GRACE_MS, getExamByCode, getPlayerByToken } from "@/lib/exam";
 import { and, eq } from "drizzle-orm";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+  const rate = await checkRateLimit(req, "answer-exam", 60, 60_000);
+  if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
   const body = (await req.json().catch(() => ({}))) as { questionId?: number; choice?: number | null };
   const exam = await getExamByCode(code);
   if (!exam) return Response.json({ error: "Exam not found" }, { status: 404 });
