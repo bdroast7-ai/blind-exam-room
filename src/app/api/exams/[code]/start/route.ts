@@ -2,11 +2,14 @@ import { db } from "@/db";
 import { exams, players } from "@/db/schema";
 import { getExamByCode, getPlayerByToken, normalizePlayerName } from "@/lib/exam";
 import { and, eq, sql } from "drizzle-orm";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+  const rate = await checkRateLimit(req, "start-exam", 5, 60_000);
+  if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
   const exam = await getExamByCode(code);
   if (!exam) return Response.json({ error: "Exam not found" }, { status: 404 });
   const me = await getPlayerByToken(exam.id, req.headers.get("x-player-token"));
