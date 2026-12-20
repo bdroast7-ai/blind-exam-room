@@ -3,14 +3,33 @@ import { sql } from "drizzle-orm";
 
 /**
  * Shared, database-backed limiter for serverless deployments.
- * Requires the rate_limits table from drizzle/0001_rate_limits.sql.
+ * The table is created lazily so a fresh deployment does not require a
+ * separate schema-push step before the first request.
  */
+let tableReady: Promise<void> | null = null;
+
+async function ensureRateLimitTable() {
+  if (!tableReady) {
+    tableReady = db.execute(sql`
+      CREATE TABLE IF NOT EXISTS rate_limits (
+        key text PRIMARY KEY,
+        window_started_at timestamptz NOT NULL DEFAULT now(),
+        hits integer NOT NULL DEFAULT 0
+      )
+    `).then(() => undefined).catch((error) => {
+      tableReady = null;
+      throw error;
+    });
+  }
+  await tableReady;
+}
 export async function checkRateLimit(
   request: Request,
   scope: string,
   limit: number,
   windowMs: number,
 ): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  await ensureRateLimitTable();
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   const ip = request.headers.get("x-real-ip") ?? forwarded ?? "unknown";
   const key = `${scope}:${ip.slice(0, 80)}`;
