@@ -1,9 +1,12 @@
 import { buildResults, getExamByCode, getPlayerByToken, syncStatus } from "@/lib/exam";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+  const rate = await checkRateLimit(req, "read-results", 20, 60_000);
+  if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
   const exam = await getExamByCode(code);
   if (!exam) return Response.json({ error: "Exam not found" }, { status: 404 });
   const participant = await getPlayerByToken(exam.id, req.headers.get("x-player-token"));
