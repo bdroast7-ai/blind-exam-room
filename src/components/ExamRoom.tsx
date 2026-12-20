@@ -303,11 +303,11 @@ function JoinGate({ code, canJoin, onJoined }: { code: string; canJoin: boolean;
     setErr(null);
     try {
       const r = await fetch(`/api/exams/${code}/join`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    const d = await r.json();
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const d = await r.json();
       setBusy(false);
       if (!r.ok) return setErr(d.error || "Could not join");
       onJoined({ token: d.token, name: d.name });
@@ -322,7 +322,7 @@ function JoinGate({ code, canJoin, onJoined }: { code: string; canJoin: boolean;
       <p className="font-mono text-3xl font-bold tracking-widest text-indigo-600">{code}</p>
       {!canJoin && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          This exam is already running. Only players who joined before the start can re-enter (use the same name).
+          This exam is already running. Only players who joined before the start can re-enter with their original session on this device. A name alone cannot recover access.
         </p>
       )}
       <label className="mt-4 block text-sm font-medium">Your name</label>
