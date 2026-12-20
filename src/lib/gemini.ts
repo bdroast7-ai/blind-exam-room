@@ -116,6 +116,14 @@ export async function generateWithOpenRouter(
   if (!key) throw new Error("NO_OPENROUTER_KEY");
 
   const model = process.env.OPENROUTER_MODEL || "nvidia/nemotron-3.5-super-vl:free";
+
+  // Keep fallbacks free by default; override only with model IDs you have reviewed.
+  const fallbackModels = (process.env.OPENROUTER_FALLBACK_MODELS ??
+    "google/gemma-4-26b-a4b-it:free,openrouter/free")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const models = [...new Set([model, ...fallbackModels])];
   const contentParts: Array<Record<string, unknown>> = [
     { type: "text", text: [
       PROMPT(count),
@@ -154,7 +162,9 @@ export async function generateWithOpenRouter(
         "X-Title": "Blind Exam Room",
       },
       body: JSON.stringify({
-        model,
+        // OpenRouter tries these models in order when a provider/model is unavailable.
+        models,
+        provider: { allow_fallbacks: true },
         messages: [
           {
             role: "user",
@@ -182,6 +192,12 @@ export async function generateWithOpenRouter(
 
   const data = await res.json();
   const choice = data?.choices?.[0];
+  if (data?.error || choice?.finish_reason === "error") {
+    throw new Error("OpenRouter reported a generation error");
+  }
+  if (choice?.message?.refusal) {
+    throw new Error("OpenRouter refused the generation request");
+  }
   if (choice?.finish_reason === "length") {
     throw new Error("OpenRouter response was truncated by the output-token limit");
   }
