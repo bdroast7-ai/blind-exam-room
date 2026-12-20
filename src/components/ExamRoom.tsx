@@ -40,7 +40,7 @@ export default function ExamRoom({ code }: { code: string }) {
   // polling
   useEffect(() => {
     const initial = setTimeout(() => { void refresh(); }, 0);
-    if (state?.status === "finished") return;
+    if (state?.status === "finished") return () => clearTimeout(initial);
     const id = setInterval(refresh, 2500);
     return () => { clearTimeout(initial); clearInterval(id); };
   }, [refresh, state?.status]);
