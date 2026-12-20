@@ -18,10 +18,7 @@ export default function Results({ code, meName, token }: { code: string; meName:
   const [showFriends, setShowFriends] = useState(true);
 
   useEffect(() => {
-    if (!token) {
-      setErr("Your participant session is unavailable. Reopen this exam on the device where you joined.");
-      return;
-    }
+    if (!token) return;
     fetch(`/api/exams/${code}/results`, { headers: { "x-player-token": token }, cache: "no-store" })
       .then(async (r) => {
         const d = await r.json();
@@ -48,6 +45,7 @@ export default function Results({ code, meName, token }: { code: string; meName:
     });
   }, [data, filter, viewerP]);
 
+  if (!token) return <p className="mt-16 text-center text-red-600">Your participant session is unavailable. Reopen this exam on the device where you joined.</p>;
   if (err) return <p className="mt-16 text-center text-red-600">{err}</p>;
   if (!data) return <p className="mt-16 text-center text-slate-500">Unlocking answers &amp; explanations…</p>;
 
