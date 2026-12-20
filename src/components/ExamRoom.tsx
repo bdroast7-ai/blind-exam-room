@@ -121,7 +121,7 @@ export default function ExamRoom({ code }: { code: string }) {
   if (!state) return <p className="mt-16 text-center text-slate-500">Loading exam room…</p>;
 
   // FINISHED → results (viewable by anyone with the code)
-  if (state.status === "finished") return <Results code={code} meName={state.me?.name ?? session?.name ?? null} />;
+  if (state.status === "finished") return <Results code={code} meName={state.me?.name ?? session?.name ?? null} token={session?.token ?? null} />;
 
   // Not joined
   if (!state.me) {
@@ -301,15 +301,20 @@ function JoinGate({ code, canJoin, onJoined }: { code: string; canJoin: boolean;
     e.preventDefault();
     setBusy(true);
     setErr(null);
-    const r = await fetch(`/api/exams/${code}/join`, {
+    try {
+      const r = await fetch(`/api/exams/${code}/join`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
     });
     const d = await r.json();
-    setBusy(false);
-    if (!r.ok) return setErr(d.error || "Could not join");
-    onJoined({ token: d.token, name: d.name });
+      setBusy(false);
+      if (!r.ok) return setErr(d.error || "Could not join");
+      onJoined({ token: d.token, name: d.name });
+    } catch {
+      setBusy(false);
+      setErr("Network error. Check your connection and try again.");
+    }
   }
   return (
     <form onSubmit={go} className="card mx-auto mt-12 max-w-sm p-6">
