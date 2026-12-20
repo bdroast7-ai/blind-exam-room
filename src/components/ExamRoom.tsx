@@ -1,26 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import type { ExamState } from "@/lib/types";
 import { fmtTime, loadSession, optionLetter, saveSession, subjectStyle, type Session } from "@/lib/ui";
 import Results from "./Results";
 
 export default function ExamRoom({ code }: { code: string }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
+  const [session, setSession] = useState<Session | null>(() => typeof window !== "undefined" ? loadSession(code) : null);
   const [state, setState] = useState<ExamState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [warning, setWarning] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(() => typeof window !== "undefined" ? sessionStorage.getItem(`wme:warn:${code}`) : null);
   const answersInit = useRef(false);
-
-  useEffect(() => {
-    setSession(loadSession(code));
-    setWarning(sessionStorage.getItem(`wme:warn:${code}`));
-    setReady(true);
-  }, [code]);
 
   const refresh = useCallback(async () => {
     try {
@@ -45,12 +39,11 @@ export default function ExamRoom({ code }: { code: string }) {
 
   // polling
   useEffect(() => {
-    if (!ready) return;
-    refresh();
+    const initial = setTimeout(() => { void refresh(); }, 0);
     if (state?.status === "finished") return;
     const id = setInterval(refresh, 2500);
-    return () => clearInterval(id);
-  }, [ready, refresh, state?.status]);
+    return () => { clearTimeout(initial); clearInterval(id); };
+  }, [refresh, state?.status]);
 
   // ticking clock
   useEffect(() => {
@@ -61,7 +54,9 @@ export default function ExamRoom({ code }: { code: string }) {
   const remaining = state?.endsAt ? new Date(state.endsAt).getTime() - (now + offset) : 0;
   const timeUp = state?.status === "running" && remaining <= 0;
   useEffect(() => {
-    if (timeUp) refresh();
+    if (!timeUp) return;
+    const id = setTimeout(() => { void refresh(); }, 0);
+    return () => clearTimeout(id);
   }, [timeUp, refresh]);
 
   const authHeaders = (): Record<string, string> => ({
@@ -118,13 +113,11 @@ export default function ExamRoom({ code }: { code: string }) {
     refresh();
   }
 
-  if (!ready) return null;
-
   if (error && !state) {
     return (
       <div className="card mx-auto mt-10 max-w-md p-6 text-center">
         <p className="text-lg font-semibold">😕 {error}</p>
-        <a href="/" className="btn-primary mt-4">Back to lobby</a>
+        <Link href="/" className="btn-primary mt-4">Back to lobby</Link>
       </div>
     );
   }
@@ -303,10 +296,9 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 function JoinGate({ code, canJoin, onJoined }: { code: string; canJoin: boolean; onJoined: (s: Session) => void }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => typeof window !== "undefined" ? localStorage.getItem("wme:lastName") ?? "" : "");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setName(localStorage.getItem("wme:lastName") ?? ""), []);
   async function go(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
