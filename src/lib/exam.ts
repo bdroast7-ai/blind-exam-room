@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { randomInt } from "node:crypto";
 import { exams, players, questions } from "@/db/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type {
@@ -255,7 +256,7 @@ export async function buildResults(exam: ExamRow): Promise<ExamResults> {
 
 export async function generateCode(): Promise<string> {
   for (let i = 0; i < 20; i++) {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = String(randomInt(100000, 1_000_000));
     const existing = await getExamByCode(code);
     if (!existing) return code;
   }
