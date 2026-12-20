@@ -12,6 +12,10 @@ export const maxDuration = 180;
 const MAX_BYTES = 3 * 1024 * 1024;
 
 export async function POST(req: Request) {
+  const declaredLength = Number(req.headers.get("content-length") ?? 0);
+  if (declaredLength > MAX_BYTES + 128 * 1024) {
+    return Response.json({ error: "Upload too large. The total request limit is 3 MB." }, { status: 413 });
+  }
   const rate = await checkRateLimit(req, "create-exam", 3, 10 * 60_000);
   if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
 
@@ -37,7 +41,9 @@ export async function POST(req: Request) {
 
   const files: UploadedFile[] = [];
   let total = 0;
-  for (const entry of form.getAll("files")) {
+  const entries = form.getAll("files").filter((entry) => typeof entry !== "string");
+  if (entries.length > 5) return Response.json({ error: "Upload no more than 5 files at once." }, { status: 400 });
+  for (const entry of entries) {
     if (typeof entry === "string") continue;
     const f = entry as File;
     const mimeType = f.type || "application/octet-stream";
